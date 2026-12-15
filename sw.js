@@ -10,7 +10,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(r.url); if (u.origin !== location.origin) return;
   const p = u.pathname;
   if (/\/pages\/\d+\.jpg$/.test(p) && u.searchParams.get('v')) { e.respondWith(pageImg(r, u)); return; }
-  if (/\/(img|vendor)\//.test(p)) { e.respondWith(stale(r, e)); return; }
+  if (/\/(img|vendor)\//.test(p) || /\/(icon-\d+\.png|manifest\.webmanifest)$/.test(p)) { e.respondWith(stale(r, e)); return; }
   if (r.mode === 'navigate' || p.endsWith('/') || p.endsWith('/index.html')) { e.respondWith(fresh(r)); return; }
 });
 // catalog pages: the ?v= changes when a page changes, so a saved copy is always right; old versions get dropped
