@@ -33,18 +33,23 @@ const esc=(s)=>String(s??'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>'
 let zx=null;
 function loadZX(){if(window.ZXing)return Promise.resolve();if(!zx)zx=new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/zxing.min.js';s.onload=ok;s.onerror=()=>{zx=null;no(new Error('load'));};document.head.appendChild(s);});return zx;}
 function chunks(scans){const out=[];for(let i=0;i<scans.length;i+=MAX)out.push({text:scans.slice(i,i+MAX).join('\r'),a:i+1,b:Math.min(i+MAX,scans.length)});return out;}
+// Lines that might not scan go last in the whole-order code, keeping their order (Hershy, Dec 16: a bad line mixes up
+// the lines after it). Sure = a catalog item whose code is its own model number, from the catalog's QR.
+const cat={};try{for(const pg of (window.__CATALOG__||{}).pages||[])if(!pg.pinned)for(const g of pg.groups||[])for(const it of g.items||[]){const k=String(it.model||'').trim().toUpperCase();if(k)(cat[k]=cat[k]||[]).push(it);}}catch(_){}
+function sure(model,scan,inCat){const code=String(scan).split('^')[0].trim().toUpperCase(),m=String(model||'').trim().toUpperCase();if(!inCat||!code||code!==m)return false;return (cat[m]||[]).some((it)=>it.qr&&it.qr_src!=='model'&&String(it.qr).split('^')[0].trim().toUpperCase()===code);}
+function arrange(L){const a=L.filter((l)=>l.ok),b=L.filter((l)=>!l.ok);return {scans:a.concat(b).map((l)=>l.scan),late:b.map((l)=>l.model)};}
 function matrix(text){const Z=window.ZXing,m=Z.QRCodeEncoder.encode(text,Z.QRCodeDecoderErrorCorrectionLevel.M,new Map()).getMatrix(),n=m.getWidth(),G=[];for(let y=0;y<n;y++){const r=[];for(let x=0;x<n;x++)r.push(m.get(x,y)?1:0);G.push(r);}return G;}
 function svg(G,px){const n=G.length,q=4;let d='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(G[r][c])d+=`M${c+q} ${r+q}h1v1h-1z`;return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n+2*q} ${n+2*q}" width="${px}" height="${px}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;}
 const head=(cs,n)=>cs.length===1?`Whole order: scan this one code (${n} line${n===1?'':'s'})`:`Whole order: scan these ${cs.length} codes, in order`;
 // the order sheet: read each row's own code (the text under its QR) so both always match
-function fromSheet(){const ok=[],miss=[];sheet.querySelectorAll('tbody tr').forEach((tr)=>{if(tr.classList.contains('tot'))return;const td=tr.querySelector('td.q');if(!td)return;const t=td.textContent.trim();if(t.includes('^'))ok.push(t);else{const b=tr.children[2]&&tr.children[2].querySelector('b');miss.push(b?b.textContent.trim():'one item');}});return {ok,miss};}
+function fromSheet(){const L=[],miss=[];sheet.querySelectorAll('tbody tr').forEach((tr)=>{if(tr.classList.contains('tot'))return;const td=tr.querySelector('td.q');if(!td)return;const t=td.textContent.trim(),c=tr.children[2],b=c&&c.querySelector('b'),model=b?b.textContent.trim():'';if(t.includes('^'))L.push({scan:t,model:model||t.split('^')[0],ok:sure(model,t,!!c&&!/Not in the catalog/.test(c.textContent))});else miss.push(model||'one item');});const r=arrange(L);return {ok:r.scans,late:r.late,miss};}
 function draw(){
   if(sheet.querySelector('.wholeqr')||!sheet.querySelector('table'))return;
-  const {ok,miss}=fromSheet();if(!ok.length)return;
+  const {ok,late,miss}=fromSheet();if(!ok.length)return;
   const box=document.createElement('div');box.className='wholeqr';
   const meta=sheet.querySelector('.meta');if(meta)meta.after(box);else sheet.prepend(box);
   const fill=()=>{try{const cs=chunks(ok);let G;
-    box.innerHTML=`<h3>${head(cs,ok.length)}</h3><div class="wqs">${cs.map((c,i)=>`<figure>${svg(G=matrix(c.text),Math.min(480,Math.max(220,(G.length+8)*3)))}<figcaption>${cs.length>1?`${i+1} of ${cs.length}: lines ${c.a}-${c.b}`:`Lines 1-${c.b}`}</figcaption></figure>`).join('')}</div><p class="wqn">This brings in every line at once. Scan this or the code on each line below, not both.</p>${miss.length?`<p class="wqw">Not in the whole-order code (no QR): ${esc(miss.join(', '))}. Add ${miss.length===1?'it':'them'} by hand.</p>`:''}`;
+    box.innerHTML=`<h3>${head(cs,ok.length)}</h3><div class="wqs">${cs.map((c,i)=>`<figure>${svg(G=matrix(c.text),Math.min(480,Math.max(220,(G.length+8)*3)))}<figcaption>${cs.length>1?`${i+1} of ${cs.length}: lines ${c.a}-${c.b}`:`Lines 1-${c.b}`}</figcaption></figure>`).join('')}</div><p class="wqn">This brings in every line at once. Scan this or the code on each line below, not both.</p>${late.length?`<p class="wqn">Put at the end of the code, in case ${late.length===1?'it doesn\'t':'they don\'t'} scan: ${esc(late.join(', '))}.</p>`:''}${miss.length?`<p class="wqw">Not in the whole-order code (no QR): ${esc(miss.join(', '))}. Add ${miss.length===1?'it':'them'} by hand.</p>`:''}`;
   }catch(e){box.innerHTML='<p class="wqw">The whole-order code could not be made. The code on each line still works.</p>';}};
   if(window.ZXing)fill();else{box.innerHTML='<p class="wqn">Making the whole-order code…</p>';loadZX().then(fill,()=>{box.innerHTML='<p class="wqw">The whole-order code did not load. Check the internet. The code on each line still works.</p>';});}
 }
@@ -52,9 +57,9 @@ new MutationObserver(()=>draw()).observe(sheet,{childList:true});draw();
 setTimeout(()=>{loadZX().catch(()=>{});},800);
 // the order PDF: whole-order code page(s) go first, then the order as before
 const OP=window.OrderPDF;if(!OP||!OP.make)return;const orig=OP.make;
-OP.make=function(data,images){const bytes=orig.call(this,data,images);try{if(!window.ZXing)return bytes;const L=(data&&data.lines)||[];const ok=L.map((l)=>l.scan).filter(Boolean);if(!ok.length)return bytes;return addPages(bytes,data,chunks(ok),L.filter((l)=>!l.scan).map((l)=>l.model));}catch(e){return bytes;}};
+OP.make=function(data,images){const bytes=orig.call(this,data,images);try{if(!window.ZXing)return bytes;const L=(data&&data.lines)||[];const r=arrange(L.filter((l)=>l.scan).map((l)=>({scan:l.scan,model:l.model,ok:sure(l.model,l.scan,!!l.page)})));if(!r.scans.length)return bytes;return addPages(bytes,data,chunks(r.scans),L.filter((l)=>!l.scan).map((l)=>l.model),r.late);}catch(e){return bytes;}};
 function hex(s){let h='';for(const ch of String(s)){let c=ch.charCodeAt(0);if(c>255)c=0x3f;h+=c.toString(16).padStart(2,'0');}return '<'+h+'>';}
-function addPages(bytes,data,cs,miss){
+function addPages(bytes,data,cs,miss,late){
   let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
   const xrefAt=parseInt(s.slice(s.lastIndexOf('startxref')+9).trim(),10),xr=s.slice(xrefAt);
   if(!/^xref\n0 \d+\n/.test(xr))return bytes;
@@ -73,6 +78,7 @@ function addPages(bytes,data,cs,miss){
     ops.push(`0 G 0.6 w ${M} ${y.toFixed(2)} m ${PW-M} ${y.toFixed(2)} l S`);y-=22;
     if(!pg){t(M,y,head(cs,cs[cs.length-1].b),13,true);y-=16;
       t(M,y,'This brings in every line at once. Scan this or the code on each line on the next pages, not both.',10,false);y-=24;
+      if(late&&late.length){t(M,y,('Put at the end of the code, in case they don\'t scan: '+late.join(', ')).slice(0,110),10,false);y-=16;}
       if(miss.length){t(M,y,('Not in the whole-order code (no QR), add by hand: '+miss.join(', ')).slice(0,110),10,true);y-=18;}}
     let placed=0;
     while(k<all.length){
@@ -98,10 +104,4 @@ function addPages(bytes,data,cs,miss){
   const out=new Uint8Array(body.length);for(let i=0;i<body.length;i++)out[i]=body.charCodeAt(i)&255;return out;
 }
 }
-document.getElementById('lock').addEventListener('submit',async(e)=>{
-  e.preventDefault();const err=document.getElementById('err');err.textContent='Opening…';
-  const pw=document.getElementById('pw').value.trim();
-  try{const p=await openIt(pw);try{localStorage.setItem('imp_pw',pw);}catch(_){}run(p);}catch(_){err.textContent='Wrong password, try again.';}
-});
-(async()=>{let pw=null;try{pw=localStorage.getItem('imp_pw');}catch(_){}if(pw){try{run(await openIt(pw));}catch(_){}}})();
 </script></body></html>
