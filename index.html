@@ -17,24 +17,27 @@ async function openIt(pw){
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u(D.i)},key,u(D.c))));
 }
 function copyNames(){
-// Catalog view: each item's name sits as see-through text over its spot on the page picture,
-// so a long press (or a drag on a computer) there selects the name to copy. Tap the name in an item's window to copy it.
-const st=document.createElement('style');st.textContent='.cnm{position:absolute;z-index:1;overflow:hidden;color:transparent;font-size:11px;line-height:1.25;-webkit-user-select:all;user-select:all;-webkit-touch-callout:default}.cnm::selection{color:transparent;background:rgba(29,95,191,.35)}#cpop .nm,#cpop .it{-webkit-user-select:text;user-select:text}#cpop .nm{cursor:copy}';document.head.appendChild(st);
+// Catalog view: a small copy button sits at the top-left corner of each item on the page picture; one tap copies
+// the item's name. The item's window also has a Copy name button and a Copy button beside each model number (the model number itself opens the maker's page). (A long press on the picture was not reliable on iPhone/iPad.)
+const st=document.createElement('style');st.textContent='.ccopy{position:absolute;z-index:3;width:26px;height:26px;padding:0;border-radius:6px;border:1.5px solid #1d5fbf;background:rgba(255,255,255,.92);color:#1d5fbf;font-size:15px;line-height:22px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}@media (min-width:700px){.ccopy{width:30px;height:30px;font-size:17px;line-height:26px}}.mcopy{display:inline-block;margin:0 6px;font-size:13px;padding:5px 8px;border:1px solid #1d5fbf;border-radius:7px;background:#fff;color:#1d5fbf;vertical-align:1px;touch-action:manipulation}.cpcopy{display:inline-block;margin:0 12px 6px;font-size:15px;padding:8px 12px;border:1px solid #1d5fbf;border-radius:8px;background:#fff;color:#1d5fbf;touch-action:manipulation}#cpop .nm,#cpop .it{-webkit-user-select:text;user-select:text}';document.head.appendChild(st);
 const C=window.__CATALOG__,main=document.querySelector('main');if(!C||!main)return;
-const pages={};for(const pg of C.pages)pages[pg.page]=pg;
+const pages={},gs={};for(const pg of C.pages){pages[pg.page]=pg;for(const g of pg.groups)if(g.id)gs[g.id]=g;}
 const e=(s)=>String(s==null?'':s).replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=document.querySelector('#toast');if(!t)return;t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none';},2200);}
+function copy(v){if(!v)return;const ok=()=>toast('Copied: '+v);
+const old=()=>{try{const a=document.createElement('textarea');a.value=v;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,v.length);const r=document.execCommand('copy');a.remove();if(r)ok();else toast('Could not copy');}catch(_){toast('Could not copy');}};
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(ok,old);else old();}
 function add(){for(const cp of main.querySelectorAll('.cpage:not([data-cn])')){cp.setAttribute('data-cn','1');const pg=pages[cp.dataset.p];if(!pg)continue;
 let h='';for(const g of pg.groups){if(!g.box||!g.name)continue;
 const shown=cp.querySelector('.cplus[data-g="'+g.id+'"]')||g.items.some((it)=>cp.querySelector('.qplus[data-q="'+it.id+'"]'));if(!shown)continue;
-const [x0,y0,x1,y1]=g.box;h+='<div class="cnm" style="left:'+(x0/6.12).toFixed(2)+'%;top:'+(y0/7.92).toFixed(2)+'%;width:'+((x1-x0)/6.12).toFixed(2)+'%;height:'+((y1-y0)/7.92).toFixed(2)+'%">'+e(g.name)+'</div>';}
+h+='<button type="button" class="ccopy" data-cg="'+e(g.id)+'" style="left:'+(g.box[0]/6.12).toFixed(2)+'%;top:'+(g.box[1]/7.92).toFixed(2)+'%" aria-label="Copy name '+e(g.name)+'">⧉</button>';}
 if(h)cp.insertAdjacentHTML('beforeend',h);}}
 add();new MutationObserver(add).observe(main,{childList:true});
-const pop=document.querySelector('#cpop');if(pop)pop.addEventListener('click',(ev)=>{const n=ev.target.closest('.nm');if(!n||ev.target.closest('.br'))return;
-const s=getSelection&&getSelection();if(s&&String(s).trim())return;
-const c=n.cloneNode(true);c.querySelectorAll('.br').forEach((b)=>b.remove());const v=c.textContent.trim();if(!v)return;
-const t=document.querySelector('#toast'),ok=()=>{if(t){t.textContent='Copied: '+v;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none';},2200);}};
-const sel=()=>{try{const r=document.createRange();r.selectNodeContents(n);const z=getSelection();z.removeAllRanges();z.addRange(r);document.execCommand('copy');}catch(_){}ok();};
-if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(ok,sel);else sel();});
+main.addEventListener('click',(ev)=>{const b=ev.target.closest('button.ccopy');if(!b)return;ev.preventDefault();const g=gs[b.dataset.cg];if(g)copy(g.name);});
+const pb=document.querySelector('#cpopb'),pop=document.querySelector('#cpop');
+if(pb){const addBtn=()=>{if(!pb.querySelector('.cpcopy')){const ch=pb.querySelector('.ch');if(ch)ch.insertAdjacentHTML('afterend','<button type="button" class="cpcopy">⧉ Copy name</button>');}
+for(const r of pb.querySelectorAll('.it[data-id]')){if(r.querySelector('.mcopy'))continue;const b=r.querySelector('.md b');const m=b&&b.textContent.trim();if(!m)continue;const at=b.closest('a.ml')||b;at.insertAdjacentHTML('afterend','<button type="button" class="mcopy" data-m="'+e(m)+'">⧉ Copy '+e(m)+'</button>');}};new MutationObserver(addBtn).observe(pb,{childList:true,subtree:true});addBtn();}
+if(pop)pop.addEventListener('click',(ev)=>{const mc=ev.target.closest('.mcopy');if(mc){copy(mc.dataset.m);return;}if(!ev.target.closest('.cpcopy'))return;const n=pop.querySelector('.nm');if(!n)return;const c=n.cloneNode(true);c.querySelectorAll('.br').forEach((x)=>x.remove());copy(c.textContent.trim());});
 }
 function run(p){window.__CATALOG__=p.catalog;const st=document.createElement('style');st.textContent=p.css;document.head.appendChild(st);
 const l=document.getElementById('lock');if(l)l.remove();document.getElementById('app').innerHTML=p.body;
