@@ -16,9 +16,29 @@ async function openIt(pw){
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u(D.s),iterations:D.n,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u(D.i)},key,u(D.c))));
 }
+function copyNames(){
+// Catalog view: each item's name sits as see-through text over its spot on the page picture,
+// so a long press (or a drag on a computer) there selects the name to copy. Tap the name in an item's window to copy it.
+const st=document.createElement('style');st.textContent='.cnm{position:absolute;z-index:1;overflow:hidden;color:transparent;font-size:11px;line-height:1.25;-webkit-user-select:all;user-select:all;-webkit-touch-callout:default}.cnm::selection{color:transparent;background:rgba(29,95,191,.35)}#cpop .nm,#cpop .it{-webkit-user-select:text;user-select:text}#cpop .nm{cursor:copy}';document.head.appendChild(st);
+const C=window.__CATALOG__,main=document.querySelector('main');if(!C||!main)return;
+const pages={};for(const pg of C.pages)pages[pg.page]=pg;
+const e=(s)=>String(s==null?'':s).replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function add(){for(const cp of main.querySelectorAll('.cpage:not([data-cn])')){cp.setAttribute('data-cn','1');const pg=pages[cp.dataset.p];if(!pg)continue;
+let h='';for(const g of pg.groups){if(!g.box||!g.name)continue;
+const shown=cp.querySelector('.cplus[data-g="'+g.id+'"]')||g.items.some((it)=>cp.querySelector('.qplus[data-q="'+it.id+'"]'));if(!shown)continue;
+const [x0,y0,x1,y1]=g.box;h+='<div class="cnm" style="left:'+(x0/6.12).toFixed(2)+'%;top:'+(y0/7.92).toFixed(2)+'%;width:'+((x1-x0)/6.12).toFixed(2)+'%;height:'+((y1-y0)/7.92).toFixed(2)+'%">'+e(g.name)+'</div>';}
+if(h)cp.insertAdjacentHTML('beforeend',h);}}
+add();new MutationObserver(add).observe(main,{childList:true});
+const pop=document.querySelector('#cpop');if(pop)pop.addEventListener('click',(ev)=>{const n=ev.target.closest('.nm');if(!n||ev.target.closest('.br'))return;
+const s=getSelection&&getSelection();if(s&&String(s).trim())return;
+const c=n.cloneNode(true);c.querySelectorAll('.br').forEach((b)=>b.remove());const v=c.textContent.trim();if(!v)return;
+const t=document.querySelector('#toast'),ok=()=>{if(t){t.textContent='Copied: '+v;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none';},2200);}};
+const sel=()=>{try{const r=document.createRange();r.selectNodeContents(n);const z=getSelection();z.removeAllRanges();z.addRange(r);document.execCommand('copy');}catch(_){}ok();};
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(ok,sel);else sel();});
+}
 function run(p){window.__CATALOG__=p.catalog;const st=document.createElement('style');st.textContent=p.css;document.head.appendChild(st);
 const l=document.getElementById('lock');if(l)l.remove();document.getElementById('app').innerHTML=p.body;
-for(const js of p.js){const s=document.createElement('script');s.textContent=js;document.body.appendChild(s);}}
+for(const js of p.js){const s=document.createElement('script');s.textContent=js;document.body.appendChild(s);}try{copyNames();}catch(_){}}
 document.getElementById('lock').addEventListener('submit',async(e)=>{
   e.preventDefault();const err=document.getElementById('err');err.textContent='Opening…';
   const pw=document.getElementById('pw').value.trim();
