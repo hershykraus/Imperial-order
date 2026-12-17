@@ -104,4 +104,10 @@ function addPages(bytes,data,cs,miss,late){
   const out=new Uint8Array(body.length);for(let i=0;i<body.length;i++)out[i]=body.charCodeAt(i)&255;return out;
 }
 }
+document.getElementById('lock').addEventListener('submit',async(e)=>{
+  e.preventDefault();const err=document.getElementById('err');err.textContent='Opening…';
+  const pw=document.getElementById('pw').value.trim();
+  try{const p=await openIt(pw);try{localStorage.setItem('imp_pw',pw);}catch(_){}run(p);}catch(_){err.textContent='Wrong password, try again.';}
+});
+(async()=>{let pw=null;try{pw=localStorage.getItem('imp_pw');}catch(_){}if(pw){try{run(await openIt(pw));}catch(_){}}})();
 </script></body></html>
